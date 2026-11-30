@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1264e8"><title>MAPORIA – Deine Weltkarte</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#14233b;background:#eef3f9}*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden}.app{height:100vh;display:grid;grid-template-columns:360px 1fr}.side{z-index:500;background:#fff;padding:22px 18px;overflow:auto;box-shadow:4px 0 24px #10294a14}.brand{display:flex;align-items:center;gap:11px;margin-bottom:24px}.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#1685ff,#174bd5);display:grid;place-items:center;color:#fff;font-size:23px;font-weight:800}.brand h1{font-size:21px;margin:0;letter-spacing:-.7px}.brand small{color:#7b8ba3}.tag{font-size:12px;color:#7a8aa2;margin-top:2px}.section{font-size:12px;font-weight:800;color:#71819a;letter-spacing:.08em;text-transform:uppercase;margin:20px 0 9px}.field{width:100%;border:1px solid #dce5f0;background:#f8fafd;border-radius:12px;padding:13px 14px;font-size:14px;outline:none;color:#14233b}.field:focus{border-color:#3986f5;box-shadow:0 0 0 3px #3986f51a}.searchrow{display:flex;gap:8px}.searchrow .field{min-width:0}.btn{border:0;border-radius:11px;background:#1769e8;color:#fff;padding:12px 14px;font-weight:700;cursor:pointer}.btn:hover{background:#0d57c9}.btn.secondary{background:#edf4ff;color:#185cc1}.btn.secondary:hover{background:#e0ecff}.btn.full{width:100%;margin-top:9px}.results{margin-top:8px}.result{padding:10px 12px;border:1px solid #e6edf5;border-radius:10px;margin-top:6px;cursor:pointer;font-size:13px}.result:hover{background:#f1f6ff}.hint{font-size:12px;color:#8290a4;line-height:1.5}.routegrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.routegrid .field{grid-column:1/-1}.route-actions{display:flex;gap:8px;margin-top:9px}.route-actions button{flex:1}.select{width:100%;padding:12px;border:1px solid #dce5f0;border-radius:11px;background:#f8fafd;font-size:14px}.status{font-size:12px;color:#61738e;margin-top:10px;line-height:1.45;min-height:18px}.mapwrap{position:relative;min-width:0}#map{height:100%;width:100%;background:#dce7f1}.maptop{position:absolute;z-index:400;top:16px;left:16px;right:16px;display:flex;justify-content:space-between;pointer-events:none}.pill{pointer-events:auto;background:#fff;border-radius:13px;padding:10px 14px;box-shadow:0 4px 18px #18375b20;font-size:13px;color:#51627a}.maptools{display:flex;gap:8px}.maptools button{pointer-events:auto;background:#fff;border:0;border-radius:12px;padding:11px 13px;box-shadow:0 4px 18px #18375b20;cursor:pointer;font-weight:650;color:#234}.leaflet-control-attribution{font-size:10px!important}.mobilehead{display:none}
+@media(max-width:760px){body{overflow:auto}.app{height:100dvh;display:flex;flex-direction:column}.side{order:2;max-height:48%;padding:14px 15px;box-shadow:0 -4px 22px #10294a18}.mapwrap{order:1;height:52%;min-height:300px}.brand{margin-bottom:10px}.section{margin:13px 0 7px}.maptop{top:9px;left:9px;right:9px}.pill{padding:8px 10px}.maptools button{padding:9px}.hint{display:none}}
+</style>
+</head>
+<body><main class="app">
+<aside class="side">
+<div class="brand"><div class="logo">M</div><div><h1>MAPORIA</h1><div class="tag">Entdecke die Welt</div></div></div>
+<div class="section">Ort finden</div>
+<div class="searchrow"><input id="search" class="field" placeholder="Stadt, Adresse oder Ort …" autocomplete="off"><button id="searchBtn" class="btn">Suchen</button></div>
+<div id="results" class="results"></div>
+<div class="section">Route planen</div>
+<div class="routegrid">
+<input id="from" class="field" placeholder="Start eingeben">
+<input id="to" class="field" placeholder="Ziel eingeben">
+</div>
+<div style="margin-top:9px"><select id="mode" class="select"><option value="auto">🚗 Auto</option><option value="bicycle">🚲 Fahrrad</option><option value="pedestrian">🚶 Zu Fuß</option></select></div>
+<div class="route-actions"><button id="routeBtn" class="btn">Route anzeigen</button><button id="clearBtn" class="btn secondary">Löschen</button></div>
+<div id="routeStatus" class="status">Gib Start und Ziel ein, um eine Route zu berechnen.</div>
+<div class="section">Kartenansicht</div>
+<select id="layer" class="select"><option value="street">Straßenkarte</option><option value="sat">Satellit</option></select>
+<button id="pinBtn" class="btn secondary full">＋ Markierung setzen</button>
+<p class="hint">Tipp: Klicke auf die Karte, um einen Ort zu markieren. Zoome mit Mausrad oder Fingern. Deine Position kannst du über das Standort-Symbol anzeigen lassen.</p>
+<div class="section">Über MAPORIA</div>
+<p class="hint">Eine unabhängige Kartenoberfläche auf Basis von OpenStreetMap. Kartendaten © OpenStreetMap-Mitwirkende. Such- und Routendienste werden von öffentlichen Open-Source-Diensten bereitgestellt.</p>
+</aside>
+<section class="mapwrap"><div id="map"></div>
+<div class="maptop"><div class="pill">🌍 <b>MAPORIA</b> <span style="color:#8090a5">· Weltkarte</span></div><div class="maptools"><button id="locBtn" title="Mein Standort">◎ Standort</button><button id="worldBtn" title="Weltansicht">🌐 Welt</button></div></div>
+</section></main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map',{zoomControl:true}).setView([20,0],2);
+const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
+let routeLayer=null, markers=[], pendingPin=false, selected=[];
+const $=id=>document.getElementById(id);
+function say(msg){$('routeStatus').textContent=msg}
+async function geocode(q){const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q='+encodeURIComponent(q);const r=await fetch(u,{headers:{'Accept-Language':'de'}});if(!r.ok)throw Error('Suche gerade nicht erreichbar');return r.json()}
+function showResults(items){const box=$('results');box.innerHTML='';if(!items.length){box.textContent='Keine Treffer gefunden.';return}items.forEach(p=>{const d=document.createElement('div');d.className='result';d.textContent=p.display_name;d.onclick=()=>{const ll=[+p.lat,+p.lon];map.setView(ll,15);L.marker(ll).addTo(map).bindPopup(p.display_name).openPopup();box.innerHTML='';$('search').value=p.display_name};box.appendChild(d)})}
+$('searchBtn').onclick=async()=>{const q=$('search').value.trim();if(!q)return; $('results').textContent='Suche …';try{showResults(await geocode(q))}catch(e){$('results').textContent=e.message}};
+$('search').addEventListener('keydown',e=>{if(e.key==='Enter')$('searchBtn').click()});
+$('layer').onchange=()=>{if($('layer').value==='sat'){map.removeLayer(street);sat.addTo(map)}else{map.removeLayer(sat);street.addTo(map)}};
+$('worldBtn').onclick=()=>map.setView([20,0],2);
+$('locBtn').onclick=()=>{if(!navigator.geolocation){say('Standort wird von diesem Browser nicht unterstützt.');return}navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,15);L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#1769e8',fillOpacity:1}).addTo(map).bindPopup('Dein Standort').openPopup()},()=>say('Standortzugriff nicht möglich. Bitte Browser-Berechtigung prüfen.'))};
+$('pinBtn').onclick=()=>{pendingPin=!pendingPin;$('pinBtn').textContent=pendingPin?'Karte anklicken …':'＋ Markierung setzen';say(pendingPin?'Klicke auf die gewünschte Stelle auf der Karte.':'')};
+map.on('click',e=>{if(!pendingPin)return;const m=L.marker(e.latlng).addTo(map).bindPopup('Markierung').openPopup();markers.push(m);pendingPin=false;$('pinBtn').textContent='＋ Markierung setzen'});
+$('clearBtn').onclick=()=>{if(routeLayer){map.removeLayer(routeLayer);routeLayer=null}markers.forEach(m=>map.removeLayer(m));markers=[];selected=[];say('Route und Markierungen gelöscht.')};
+async function routePoint(q){const a=await geocode(q);if(!a.length)throw Error('Ort nicht gefunden: '+q);return [+a[0].lat,+a[0].lon]}
+$('routeBtn').onclick=async()=>{const a=$('from').value.trim(),b=$('to').value.trim();if(!a||!b){say('Bitte Start und Ziel eingeben.');return}say('Suche Orte und berechne Route …');$('routeBtn').disabled=true;try{const [s,t]=await Promise.all([routePoint(a),routePoint(b)]);let data,coords;
+const mode=$('mode').value;
+if(mode==='auto'){const url='https://router.project-osrm.org/route/v1/driving/'+s[1]+','+s[0]+';'+t[1]+','+t[0]+'?overview=full&geometries=geojson&steps=false';const res=await fetch(url);data=await res.json();if(data.code!=='Ok'||!data.routes?.length)throw Error('Für diese Strecke wurde keine Autoroute gefunden.');coords=data.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);const km=data.routes[0].distance/1000,min=data.routes[0].duration/60;if(routeLayer)map.removeLayer(routeLayer);routeLayer=L.polyline(coords,{color:'#1769e8',weight:6,opacity:.85}).addTo(map);map.fitBounds(routeLayer.getBounds(),{padding:[35,35]});say('Auto: '+km.toFixed(1)+' km · ca. '+Math.round(min)+' Min.')}
+else{const costing=mode==='bicycle'?'bicycle':'pedestrian';const url='https://valhalla1.openstreetmap.de/route?json='+encodeURIComponent(JSON.stringify({locations:[{lat:s[0],lon:s[1]},{lat:t[0],lon:t[1]}],costing,units:'kilometers'}));const res=await fetch(url);data=await res.json();if(!data.trip?.legs?.length)throw Error('Für diese Strecke konnte keine Route gefunden werden.');const shape=data.trip.legs[0].shape;coords=decodePolyline(shape,6);if(routeLayer)map.removeLayer(routeLayer);routeLayer=L.polyline(coords,{color:'#1769e8',weight:6,opacity:.85}).addTo(map);map.fitBounds(routeLayer.getBounds(),{padding:[35,35]});const summary=data.trip.summary;say((mode==='bicycle'?'Fahrrad':'Zu Fuß')+': '+summary.length.toFixed(1)+' km · ca. '+Math.round(summary.time/60)+' Min.')}
+L.marker(s).addTo(map).bindPopup('Start: '+a);L.marker(t).addTo(map).bindPopup('Ziel: '+b)
+}catch(e){say('Fehler: '+e.message)}finally{$('routeBtn').disabled=false}};
+function decodePolyline(str,precision){let index=0,lat=0,lng=0,coordinates=[],factor=Math.pow(10,precision);while(index<str.length){let b,shift=0,result=0;do{b=str.charCodeAt(index++)-63;result|=(b&0x1f)<<shift;shift+=5}while(b>=0x20);let dlat=result&1?~(result>>1):(result>>1);lat+=dlat;shift=0;result=0;do{b=str.charCodeAt(index++)-63;result|=(b&0x1f)<<shift;shift+=5}while(b>=0x20);let dlng=result&1?~(result>>1):(result>>1);lng+=dlng;coordinates.push([lat/factor,lng/factor])}return coordinates}
+</script></body></html>
