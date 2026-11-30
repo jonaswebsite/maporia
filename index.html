@@ -24,20 +24,20 @@
 <div class="route-actions"><button id="routeBtn" class="btn">Route anzeigen</button><button id="clearBtn" class="btn secondary">Löschen</button></div>
 <div id="routeStatus" class="status">Gib Start und Ziel ein, um eine Route zu berechnen.</div>
 <div class="section">Kartenansicht</div>
-<select id="layer" class="select"><option value="street">Straßenkarte</option><option value="sat">Satellit</option></select>
+<select id="layer" class="select"><option value="street">Straßenkarte</option><option value="sat">Satellit</option><option value="terrain">Gelände</option></select>
 <button id="pinBtn" class="btn secondary full">＋ Markierung setzen</button>
 <p class="hint">Tipp: Klicke auf die Karte, um einen Ort zu markieren. Zoome mit Mausrad oder Fingern. Deine Position kannst du über das Standort-Symbol anzeigen lassen.</p>
 <div class="section">Über MAPORIA</div>
-<p class="hint">Eine unabhängige Kartenoberfläche auf Basis von OpenStreetMap. Kartendaten © OpenStreetMap-Mitwirkende. Such- und Routendienste werden von öffentlichen Open-Source-Diensten bereitgestellt.</p>
+<p class="hint">Eine unabhängige Kartenoberfläche auf Basis von OpenStreetMap. Satellit und Gelände kommen von Esri. Live-Verkehr öffnet die Waze-Verkehrskarte in einem neuen Tab; eine direkt eingeblendete Verkehrsschicht benötigt einen lizenzierten Anbieter und API-Schlüssel.</p>
 </aside>
 <section class="mapwrap"><div id="map"></div>
-<div class="maptop"><div class="pill">🌍 <b>MAPORIA</b> <span style="color:#8090a5">· Weltkarte</span></div><div class="maptools"><button id="locBtn" title="Mein Standort">◎ Standort</button><button id="worldBtn" title="Weltansicht">🌐 Welt</button></div></div>
+<div class="maptop"><div class="pill">🌍 <b>MAPORIA</b> <span style="color:#8090a5">· Weltkarte</span></div><div class="maptools"><button id="locBtn" title="Mein Standort">◎ Standort</button><button id="trafficBtn" title="Live-Verkehr öffnen">🚦 Verkehr</button><button id="worldBtn" title="Weltansicht">🌐 Welt</button></div></div>
 </section></main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const map=L.map('map',{zoomControl:true}).setView([20,0],2);
 const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
-const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});\nconst terrain=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
 let routeLayer=null, markers=[], pendingPin=false, selected=[];
 const $=id=>document.getElementById(id);
 function say(msg){$('routeStatus').textContent=msg}
@@ -45,7 +45,7 @@ async function geocode(q){const u='https://nominatim.openstreetmap.org/search?fo
 function showResults(items){const box=$('results');box.innerHTML='';if(!items.length){box.textContent='Keine Treffer gefunden.';return}items.forEach(p=>{const d=document.createElement('div');d.className='result';d.textContent=p.display_name;d.onclick=()=>{const ll=[+p.lat,+p.lon];map.setView(ll,15);L.marker(ll).addTo(map).bindPopup(p.display_name).openPopup();box.innerHTML='';$('search').value=p.display_name};box.appendChild(d)})}
 $('searchBtn').onclick=async()=>{const q=$('search').value.trim();if(!q)return; $('results').textContent='Suche …';try{showResults(await geocode(q))}catch(e){$('results').textContent=e.message}};
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter')$('searchBtn').click()});
-$('layer').onchange=()=>{if($('layer').value==='sat'){map.removeLayer(street);sat.addTo(map)}else{map.removeLayer(sat);street.addTo(map)}};
+$('layer').onchange=()=>{[street,sat,terrain].forEach(layer=>{if(map.hasLayer(layer))map.removeLayer(layer)});const choice=$('layer').value;(choice==='sat'?sat:choice==='terrain'?terrain:street).addTo(map)};\n$('trafficBtn').onclick=()=>{window.open('https://www.waze.com/live-map/','_blank','noopener');};
 $('worldBtn').onclick=()=>map.setView([20,0],2);
 $('locBtn').onclick=()=>{if(!navigator.geolocation){say('Standort wird von diesem Browser nicht unterstützt.');return}navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,15);L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#1769e8',fillOpacity:1}).addTo(map).bindPopup('Dein Standort').openPopup()},()=>say('Standortzugriff nicht möglich. Bitte Browser-Berechtigung prüfen.'))};
 $('pinBtn').onclick=()=>{pendingPin=!pendingPin;$('pinBtn').textContent=pendingPin?'Karte anklicken …':'＋ Markierung setzen';say(pendingPin?'Klicke auf die gewünschte Stelle auf der Karte.':'')};
