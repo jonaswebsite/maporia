@@ -4,21 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1264e8">
-<title>MAPORIA – Weltkarte</title>
+<title>MAPORIA – Weltkarte & Routen</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-*{box-sizing:border-box}html,body{height:100%;margin:0;font-family:Arial, sans-serif;color:#17243a}
+*{box-sizing:border-box}html,body{height:100%;margin:0;font-family:Arial,sans-serif;color:#17243a}
 .app{height:100%;display:flex;flex-direction:column}
-header{height:auto;min-height:62px;padding:10px 16px;background:#fff;display:flex;align-items:center;gap:14px;box-shadow:0 2px 10px #0002;z-index:500;flex-wrap:wrap}
+header{padding:10px 16px;background:#fff;display:flex;align-items:center;gap:14px;box-shadow:0 2px 10px #0002;z-index:500;flex-wrap:wrap}
 .logo{background:#1769e8;color:white;border-radius:12px;padding:10px 13px;font-size:20px;font-weight:bold}
-h1{font-size:20px;margin:0} .sub{font-size:12px;color:#718096}
+h1{font-size:20px;margin:0}.sub{font-size:12px;color:#718096}
 .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
-input{width:min(270px,48vw);padding:11px;border:1px solid #d5deea;border-radius:9px;font-size:14px}
+input,select{min-width:0;padding:10px;border:1px solid #d5deea;border-radius:9px;font-size:14px;background:white}
+#search{width:190px}
 button{border:0;border-radius:9px;background:#1769e8;color:#fff;padding:11px 14px;font-weight:bold;cursor:pointer}
 button.alt{background:#edf3ff;color:#1858b5}
-#map{flex:1;min-height:250px;width:100%;background:#dce7f1}
-#message{font-size:12px;color:#607089;padding:5px 12px;background:#fff}
-@media(max-width:600px){header{gap:8px}.controls{margin-left:0;width:100%}input{flex:1;width:100%}}
+.routebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;background:#f7f9fc;border-bottom:1px solid #e4eaf2;z-index:400}
+.routebar input{flex:1;min-width:150px}.routebar select{width:145px}
+#map{flex:1;min-height:220px;width:100%;background:#dce7f1}
+#message{font-size:12px;color:#607089;padding:7px 12px;background:#fff;min-height:29px}
+@media(max-width:650px){header{gap:8px}.controls{margin-left:0;width:100%}#search{flex:1;width:auto}.routebar input{flex-basis:40%}.routebar select{flex:1}}
 </style>
 </head>
 <body>
@@ -32,46 +35,103 @@ button.alt{background:#edf3ff;color:#1858b5}
 <button class="alt" id="worldBtn">🌍 Welt</button>
 </div>
 </header>
+<div class="routebar">
+<input id="from" placeholder="Start (z. B. Stuttgart)">
+<input id="to" placeholder="Ziel (z. B. München)">
+<select id="mode" aria-label="Verkehrsmittel">
+<option value="auto">🚗 Auto</option>
+<option value="bicycle">🚲 Fahrrad</option>
+<option value="pedestrian">🚶 Zu Fuß</option>
+</select>
+<button id="routeBtn">Route planen</button>
+<button class="alt" id="clearBtn">Route löschen</button>
+</div>
 <div id="map" aria-label="Interaktive Karte"></div>
-<div id="message">Straßenkarte aktiv · Über das Ebenen-Symbol oben rechts kannst du Satellit auswählen.</div>
+<div id="message">Straßenkarte aktiv · Ebenen-Symbol oben rechts: Straßenkarte oder Satellit. Für Routen Start und Ziel eingeben.</div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (function(){
  var message=document.getElementById('message');
  function status(t){message.textContent=t;}
- if(typeof L==='undefined'){status('Die Kartenbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und Seite neu laden.');return;}
+ if(typeof L==='undefined'){status('Die Kartenbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen und neu laden.');return;}
  var map=L.map('map',{zoomControl:true}).setView([48.7,9.2],6);
- var streets=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
-   maxZoom:19,attribution:'© OpenStreetMap-Mitwirkende'
- });
- var satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
-   maxZoom:19,attribution:'Tiles © Esri'
- });
+ var streets=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap-Mitwirkende'});
+ var satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
  streets.addTo(map);
  L.control.layers({'Straßenkarte':streets,'Satellit':satellite},null,{collapsed:false}).addTo(map);
+ var routeLayer=null,routeMarkers=[];
  map.whenReady(function(){setTimeout(function(){map.invalidateSize();},150);});
  document.getElementById('worldBtn').onclick=function(){map.setView([20,0],2);};
  document.getElementById('locBtn').onclick=function(){
-   if(!navigator.geolocation){status('Standort wird von diesem Browser nicht unterstützt.');return;}
-   navigator.geolocation.getCurrentPosition(function(p){
-     var ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,14);
-     L.marker(ll).addTo(map).bindPopup('Dein Standort').openPopup();
-   },function(){status('Standort nicht verfügbar. Bitte Browser-Berechtigung prüfen.');});
+  if(!navigator.geolocation){status('Standort wird von diesem Browser nicht unterstützt.');return;}
+  navigator.geolocation.getCurrentPosition(function(p){var ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,14);L.marker(ll).addTo(map).bindPopup('Dein Standort').openPopup();},function(){status('Standort nicht verfügbar. Bitte Browser-Berechtigung prüfen.');});
  };
+ async function geocode(q){
+  var res=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q),{headers:{'Accept-Language':'de'}});
+  if(!res.ok)throw new Error('Ortssuche gerade nicht erreichbar.');
+  var data=await res.json();if(!data.length)throw new Error('Ort nicht gefunden: '+q);
+  return {lat:Number(data[0].lat),lon:Number(data[0].lon),name:data[0].display_name};
+ }
  async function search(){
-   var q=document.getElementById('search').value.trim();if(!q)return;
-   status('Suche läuft …');
-   try{
-     var response=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q),{headers:{'Accept-Language':'de'}});
-     if(!response.ok)throw new Error('Suchdienst gerade nicht erreichbar.');
-     var items=await response.json();if(!items.length){status('Kein Ort gefunden.');return;}
-     var p=items[0],ll=[Number(p.lat),Number(p.lon)];
-     map.setView(ll,14);L.marker(ll).addTo(map).bindPopup(p.display_name).openPopup();status('Gefunden: '+p.display_name);
-   }catch(e){status(e.message||'Suche fehlgeschlagen.');}
+  var q=document.getElementById('search').value.trim();if(!q)return;
+  status('Suche läuft …');
+  try{var p=await geocode(q);map.setView([p.lat,p.lon],14);L.marker([p.lat,p.lon]).addTo(map).bindPopup(p.name).openPopup();status('Gefunden: '+p.name);}
+  catch(e){status(e.message||'Suche fehlgeschlagen.');}
  }
  document.getElementById('searchBtn').onclick=search;
  document.getElementById('search').addEventListener('keydown',function(e){if(e.key==='Enter')search();});
+ function clearRoute(){
+  if(routeLayer){map.removeLayer(routeLayer);routeLayer=null;}
+  routeMarkers.forEach(function(m){map.removeLayer(m);});routeMarkers=[];
+ }
+ function decodePolyline(str,precision){
+  var index=0,lat=0,lng=0,coordinates=[],factor=Math.pow(10,precision);
+  while(index<str.length){
+   var result=0,shift=0,b;
+   do{b=str.charCodeAt(index++)-63;result|=(b&0x1f)<<shift;shift+=5;}while(b>=0x20);
+   lat+=(result&1)?~(result>>1):(result>>1);
+   result=0;shift=0;
+   do{b=str.charCodeAt(index++)-63;result|=(b&0x1f)<<shift;shift+=5;}while(b>=0x20);
+   lng+=(result&1)?~(result>>1):(result>>1);
+   coordinates.push([lat/factor,lng/factor]);
+  }
+  return coordinates;
+ }
+ async function planRoute(){
+  var from=document.getElementById('from').value.trim(),to=document.getElementById('to').value.trim(),mode=document.getElementById('mode').value;
+  if(!from||!to){status('Bitte Start und Ziel eingeben.');return;}
+  var btn=document.getElementById('routeBtn');btn.disabled=true;btn.textContent='Berechne …';status('Start und Ziel werden gesucht …');
+  try{
+   var points=await Promise.all([geocode(from),geocode(to)]);
+   var a=points[0],b=points[1],coords=[],distance=0,duration=0;
+   status('Route wird berechnet …');
+   if(mode==='auto'){
+    var url='https://router.project-osrm.org/route/v1/driving/'+a.lon+','+a.lat+';'+b.lon+','+b.lat+'?overview=full&geometries=geojson';
+    var response=await fetch(url);if(!response.ok)throw new Error('Der Routenservice ist gerade nicht erreichbar.');
+    var data=await response.json();if(data.code!=='Ok'||!data.routes.length)throw new Error('Keine Autoroute gefunden.');
+    var r=data.routes[0];coords=r.geometry.coordinates.map(function(c){return [c[1],c[0]];});distance=r.distance;duration=r.duration;
+   }else{
+    var costing=mode==='bicycle'?'bicycle':'pedestrian';
+    var body={locations:[{lat:a.lat,lon:a.lon},{lat:b.lat,lon:b.lon}],costing:costing,units:'kilometers',shape_format:'polyline6'};
+    var response=await fetch('https://valhalla1.openstreetmap.de/route?json='+encodeURIComponent(JSON.stringify(body)));
+    if(!response.ok)throw new Error('Der Routenservice ist gerade nicht erreichbar.');
+    var data=await response.json();if(data.error||!data.trip||!data.trip.legs||!data.trip.legs.length)throw new Error(data.error||'Keine Route gefunden.');
+    coords=decodePolyline(data.trip.legs[0].shape,6);distance=data.trip.summary.length*1000;duration=data.trip.summary.time;
+   }
+   clearRoute();
+   routeLayer=L.polyline(coords,{color:'#1769e8',weight:6,opacity:.9}).addTo(map);
+   routeMarkers=[L.marker([a.lat,a.lon]).addTo(map).bindPopup('Start: '+from),L.marker([b.lat,b.lon]).addTo(map).bindPopup('Ziel: '+to)];
+   map.fitBounds(routeLayer.getBounds(),{padding:[35,35]});
+   var km=(distance/1000).toFixed(1).replace('.',',');
+   var mins=Math.round(duration/60),time=mins>=60?Math.floor(mins/60)+' Std. '+(mins%60)+' Min.':mins+' Min.';
+   status('Route: '+km+' km · ca. '+time+' · '+(mode==='auto'?'Auto':mode==='bicycle'?'Fahrrad':'zu Fuß')+'.');
+  }catch(e){status(e.message||'Route konnte nicht berechnet werden. Bitte andere Orte versuchen.');}
+  finally{btn.disabled=false;btn.textContent='Route planen';}
+ }
+ document.getElementById('routeBtn').onclick=planRoute;
+ document.getElementById('clearBtn').onclick=function(){clearRoute();status('Route gelöscht.');};
+ document.getElementById('to').addEventListener('keydown',function(e){if(e.key==='Enter')planRoute();});
 })();
 </script>
 </body>
