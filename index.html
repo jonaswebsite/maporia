@@ -37,7 +37,8 @@
 <script>
 const map=L.map('map',{zoomControl:true}).setView([20,0],2);
 const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
-const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});\nconst terrain=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
+const terrain=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri'});
 let routeLayer=null, markers=[], pendingPin=false, selected=[];
 const $=id=>document.getElementById(id);
 function say(msg){$('routeStatus').textContent=msg}
@@ -45,7 +46,8 @@ async function geocode(q){const u='https://nominatim.openstreetmap.org/search?fo
 function showResults(items){const box=$('results');box.innerHTML='';if(!items.length){box.textContent='Keine Treffer gefunden.';return}items.forEach(p=>{const d=document.createElement('div');d.className='result';d.textContent=p.display_name;d.onclick=()=>{const ll=[+p.lat,+p.lon];map.setView(ll,15);L.marker(ll).addTo(map).bindPopup(p.display_name).openPopup();box.innerHTML='';$('search').value=p.display_name};box.appendChild(d)})}
 $('searchBtn').onclick=async()=>{const q=$('search').value.trim();if(!q)return; $('results').textContent='Suche …';try{showResults(await geocode(q))}catch(e){$('results').textContent=e.message}};
 $('search').addEventListener('keydown',e=>{if(e.key==='Enter')$('searchBtn').click()});
-$('layer').onchange=()=>{[street,sat,terrain].forEach(layer=>{if(map.hasLayer(layer))map.removeLayer(layer)});const choice=$('layer').value;(choice==='sat'?sat:choice==='terrain'?terrain:street).addTo(map)};\n$('trafficBtn').onclick=()=>{window.open('https://www.waze.com/live-map/','_blank','noopener');};
+$('layer').onchange=()=>{[street,sat,terrain].forEach(layer=>{if(map.hasLayer(layer))map.removeLayer(layer)});const choice=$('layer').value;(choice==='sat'?sat:choice==='terrain'?terrain:street).addTo(map)};
+$('trafficBtn').onclick=()=>{window.open('https://www.waze.com/live-map/','_blank','noopener');};
 $('worldBtn').onclick=()=>map.setView([20,0],2);
 $('locBtn').onclick=()=>{if(!navigator.geolocation){say('Standort wird von diesem Browser nicht unterstützt.');return}navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,15);L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#1769e8',fillOpacity:1}).addTo(map).bindPopup('Dein Standort').openPopup()},()=>say('Standortzugriff nicht möglich. Bitte Browser-Berechtigung prüfen.'))};
 $('pinBtn').onclick=()=>{pendingPin=!pendingPin;$('pinBtn').textContent=pendingPin?'Karte anklicken …':'＋ Markierung setzen';say(pendingPin?'Klicke auf die gewünschte Stelle auf der Karte.':'')};
