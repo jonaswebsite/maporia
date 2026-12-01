@@ -13,6 +13,8 @@ header{padding:10px 16px;background:#fff;display:flex;align-items:center;gap:14p
 .logo{background:#1769e8;color:white;border-radius:12px;padding:10px 13px;font-size:20px;font-weight:bold}
 h1{font-size:20px;margin:0}.sub{font-size:12px;color:#718096}
 .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+#streetPanel{position:absolute;z-index:800;left:12px;right:12px;bottom:12px;max-width:760px;margin:auto;background:#101b2b;color:#fff;border:1px solid #ffffff33;border-radius:14px;box-shadow:0 8px 30px #0006;overflow:hidden;display:none}
+#streetPanel.open{display:block}.streetTop{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#172a43}.streetTop strong{font-size:14px}.streetBody{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:12px;padding:12px;align-items:center}.streetPhotoWrap{height:245px;background:#07111d;border-radius:9px;display:flex;align-items:center;justify-content:center;overflow:hidden}.streetPhoto{max-width:100%;max-height:100%;object-fit:contain}.streetInfo{font-size:12px;line-height:1.5;color:#d4deed}.streetActions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.streetActions button{padding:9px 11px}.streetClose{background:#30445f;color:#fff}.streetNav{background:#1769e8;color:#fff}@media(max-width:620px){.streetBody{grid-template-columns:1fr}.streetPhotoWrap{height:190px}}
 input,select{min-width:0;padding:10px;border:1px solid #d5deea;border-radius:9px;font-size:14px;background:white}
 #search{width:190px}
 button{border:0;border-radius:9px;background:#1769e8;color:#fff;padding:11px 14px;font-weight:bold;cursor:pointer}
@@ -33,7 +35,7 @@ button.alt{background:#edf3ff;color:#1858b5}
 <button id="searchBtn">Suchen</button>
 <button class="alt" id="locBtn">◎ Standort</button>
 <button class="alt" id="worldBtn">🌍 Welt</button>
-<button class="alt" id="streetBtn">🚶 Street View</button>
+<button class="alt" id="streetBtn">🚶 MAPORIA Street View</button>
 </div>
 </header>
 <div class="routebar">
@@ -61,19 +63,57 @@ button.alt{background:#edf3ff;color:#1858b5}
  var satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
  streets.addTo(map);
  L.control.layers({'Straßenkarte':streets,'Satellit':satellite},null,{collapsed:false}).addTo(map);
- var routeLayer=null,routeMarkers=[],streetPoint=null,streetMarker=null;
+ var routeLayer=null,routeMarkers=[],streetPoint=null,streetMarker=null,streetPhotos=[],streetIndex=0,streetPanel=null;
+ function makeStreetPanel(){
+  if(streetPanel)return;
+  streetPanel=document.createElement('section');streetPanel.id='streetPanel';
+  streetPanel.innerHTML='<div class="streetTop"><strong>🚶 MAPORIA Street View</strong><button class="streetClose" id="streetClose">Schließen</button></div><div class="streetBody"><div class="streetPhotoWrap" id="streetPhotoWrap"><div id="streetPlaceholder">Wähle einen Punkt auf der Karte und lade Straßenbilder.</div></div><div><div class="streetInfo" id="streetInfo">Eigener MAPORIA-Bildbetrachter mit frei verfügbaren Community-Straßenaufnahmen. Nicht überall sind Bilder vorhanden.</div><div class="streetActions"><button class="streetNav" id="streetPrev">← Zurück</button><button class="streetNav" id="streetNext">Weiter →</button><button class="streetClose" id="streetReload">Bilder suchen</button></div></div></div>';
+  map.getContainer().appendChild(streetPanel);
+  document.getElementById('streetClose').onclick=function(){streetPanel.classList.remove('open');};
+  document.getElementById('streetPrev').onclick=function(){showStreetPhoto(streetIndex-1);};
+  document.getElementById('streetNext').onclick=function(){showStreetPhoto(streetIndex+1);};
+  document.getElementById('streetReload').onclick=loadStreetPhotos;
+ }
+ function showStreetPhoto(i){
+  if(!streetPhotos.length)return;
+  streetIndex=(i+streetPhotos.length)%streetPhotos.length;
+  var p=streetPhotos[streetIndex],url=p.fileUrl||p.fileurl||p.url||p.imageUrl||p.image_url||'';
+  if(url&&!/^https?:\/\//i.test(url))url='https://api.kartaview.org/'+url.replace(/^\//,'');
+  var wrap=document.getElementById('streetPhotoWrap'),info=document.getElementById('streetInfo');
+  wrap.innerHTML='';
+  if(url){var img=document.createElement('img');img.className='streetPhoto';img.alt='Straßenaufnahme aus MAPORIA Street View';img.src=url;img.onerror=function(){wrap.textContent='Dieses Bild kann gerade nicht geladen werden.';};wrap.appendChild(img);}
+  else wrap.textContent='Für diesen Eintrag wurde keine Bildadresse geliefert.';
+  var heading=p.heading!=null?' · Richtung '+Math.round(Number(p.heading))+'°':'';
+  var date=p.dateAdded||p.date_added||p.capturedAt||p.timestamp||'';
+  info.textContent='Aufnahme '+(streetIndex+1)+' von '+streetPhotos.length+heading+(date?' · '+date:'')+' · Community-Aufnahme';
+  if(p.lat&&p.lng){var ll=[Number(p.lat),Number(p.lng)];if(streetMarker)map.removeLayer(streetMarker);streetMarker=L.circleMarker(ll,{radius:7,color:'#fff',weight:2,fillColor:'#1769e8',fillOpacity:1}).addTo(map);}
+ }
+ async function loadStreetPhotos(){
+  makeStreetPanel();streetPanel.classList.add('open');
+  var p=streetPoint||map.getCenter();streetPoint=p;
+  var wrap=document.getElementById('streetPhotoWrap'),info=document.getElementById('streetInfo');
+  wrap.textContent='Suche Straßenaufnahmen …';info.textContent='Suche nach verfügbaren Bildern in der Nähe …';
+  try{
+   var url='https://api.kartaview.org/2.0/photo/?lat='+encodeURIComponent(p.lat)+'&lng='+encodeURIComponent(p.lng)+'&zoomLevel=18&radius=500&join=sequence&orderBy=id&orderDirection=desc';
+   var response=await fetch(url,{headers:{'Accept':'application/json'}});
+   if(!response.ok)throw new Error('Bildersuche antwortet mit HTTP '+response.status+'.');
+   var data=await response.json();
+   if(data.status&&data.status.apiCode&&Number(data.status.apiCode)!==600)throw new Error(data.status.apiMessage||'Der Bilderservice hat die Anfrage abgelehnt.');
+   var rows=(data.result&&data.result.data)||data.data||data.photos||[];
+   if(!Array.isArray(rows))rows=rows?[rows]:[];
+   streetPhotos=rows.filter(function(x){return x&&(x.fileUrl||x.fileurl||x.url||x.imageUrl||x.image_url);});
+   if(!streetPhotos.length){wrap.textContent='Hier wurden keine Straßenbilder gefunden.';info.textContent='In dieser Gegend liegen möglicherweise noch keine Community-Aufnahmen vor. Verschiebe die Karte an einen anderen Ort und versuche es erneut.';return;}
+   streetIndex=0;showStreetPhoto(0);
+   status(streetPhotos.length+' Straßenaufnahme(n) in der Nähe gefunden. MAPORIA Street View ist geöffnet.');
+  }catch(e){wrap.textContent='Straßenbilder konnten nicht geladen werden.';info.textContent=(e.message||'Verbindung fehlgeschlagen')+' Prüfe die Internetverbindung oder versuche es später erneut.';status('MAPORIA Street View: '+(e.message||'Laden fehlgeschlagen'));}
+ }
  map.on('click',function(e){
   streetPoint=e.latlng;
   if(streetMarker){map.removeLayer(streetMarker);}
-  streetMarker=L.circleMarker(streetPoint,{radius:7,color:'#fff',weight:2,fillColor:'#1769e8',fillOpacity:1}).addTo(map).bindPopup('Street-View-Standort ausgewählt').openPopup();
-  status('Standort für Street View ausgewählt. Jetzt oben auf „Street View“ klicken.');
+  streetMarker=L.circleMarker(streetPoint,{radius:7,color:'#fff',weight:2,fillColor:'#1769e8',fillOpacity:1}).addTo(map).bindPopup('MAPORIA Street-View-Standort ausgewählt').openPopup();
+  status('Standort ausgewählt. Klicke auf „MAPORIA Street View“, um dort nach Straßenbildern zu suchen.');
  });
- document.getElementById('streetBtn').onclick=function(){
-  var p=streetPoint||map.getCenter();
-  var url='https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+p.lat+','+p.lng;
-  window.open(url,'_blank','noopener');
-  status('Google Street View wird in einem neuen Tab geöffnet. Ob dort 360°-Bilder verfügbar sind, hängt von Google-Aufnahmen an diesem Ort ab.');
- };
+ document.getElementById('streetBtn').onclick=loadStreetPhotos;
  map.whenReady(function(){setTimeout(function(){map.invalidateSize();},150);});
  document.getElementById('worldBtn').onclick=function(){map.setView([20,0],2);};
  document.getElementById('locBtn').onclick=function(){
