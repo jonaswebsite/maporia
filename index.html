@@ -31,7 +31,7 @@ button.alt{background:#edf3ff;color:#1858b5}
 <header>
 <div class="logo">M</div><div><h1>MAPORIA</h1><div class="sub">Deine interaktive Weltkarte</div></div>
 <div class="controls">
-<input id="search" placeholder="Stadt oder Ort suchen">
+<input id="search" placeholder="Ort weltweit suchen (z. B. Kißlegg, Vilnius)">
 <button id="searchBtn">Suchen</button>
 <button class="alt" id="locBtn">◎ Standort</button>
 <button class="alt" id="worldBtn">🌍 Welt</button>
@@ -39,8 +39,8 @@ button.alt{background:#edf3ff;color:#1858b5}
 </div>
 </header>
 <div class="routebar">
-<input id="from" placeholder="Start (z. B. Stuttgart)">
-<input id="to" placeholder="Ziel (z. B. München)">
+<input id="from" placeholder="Start (z. B. Kißlegg)">
+<input id="to" placeholder="Ziel (z. B. Vilnius, Litauen)">
 <select id="mode" aria-label="Verkehrsmittel">
 <option value="auto">🚗 Auto</option>
 <option value="bicycle">🚲 Fahrrad</option>
@@ -95,43 +95,62 @@ button.alt{background:#edf3ff;color:#1858b5}
   makeStreetPanel();streetPanel.classList.add('open');
   var p=streetPoint||map.getCenter();streetPoint=p;
   var wrap=document.getElementById('streetPhotoWrap'),info=document.getElementById('streetInfo');
-  wrap.textContent='Suche Panoramax-Straßenbilder …';info.textContent='Suche offene Straßenaufnahmen rund um den ausgewählten Punkt …';
+  wrap.textContent='Suche im weltweiten Panoramax-Bildkatalog …';
+  info.textContent='MAPORIA durchsucht jetzt mehrere Entfernungen rund um den gewählten Ort – auch in Litauen, Kißlegg und anderen Ländern.';
   streetPhotos=[];streetIndex=0;
   try{
-   // Panoramax STAC search: bbox is ordered west,south,east,north.
-   var dLat=0.012,dLng=0.018;
-   var bbox=[p.lng-dLng,p.lat-dLat,p.lng+dLng,p.lat+dLat].join(',');
-   var url='https://api.panoramax.xyz/api/search?bbox='+encodeURIComponent(bbox)+'&limit=100';
-   var response=await fetch(url,{headers:{'Accept':'application/geo+json, application/json'}});
-   var bodyText=await response.text();
-   if(!response.ok)throw new Error('Panoramax HTTP '+response.status+': '+bodyText.slice(0,220));
-   var data=JSON.parse(bodyText);
-   var rows=Array.isArray(data.features)?data.features:[];
+   // api.panoramax.xyz is the federated global catalog, not a single regional instance.
+   // Widen the search step by step so sparse rural areas have a better chance.
+   var radii=[0.015,0.05,0.15,0.35],lastError=null,rows=[];
+   for(var ri=0;ri<radii.length;ri++){
+    var d=radii[ri],bbox=[p.lng-d*1.35,p.lat-d,p.lng+d*1.35,p.lat+d];
+    var response=null,data=null;
+    try{
+     response=await fetch('https://api.panoramax.xyz/api/search',{
+      method:'POST',
+      headers:{'Accept':'application/geo+json, application/json','Content-Type':'application/json'},
+      body:JSON.stringify({bbox:bbox,limit:100})
+     });
+     if(!response.ok)throw new Error('POST HTTP '+response.status);
+     data=await response.json();
+    }catch(postError){
+     lastError=postError;
+     var getUrl='https://api.panoramax.xyz/api/search?bbox='+encodeURIComponent(bbox.join(','))+'&limit=100';
+     response=await fetch(getUrl,{headers:{'Accept':'application/geo+json, application/json'}});
+     if(!response.ok)throw new Error('Panoramax HTTP '+response.status);
+     data=await response.json();
+    }
+    rows=Array.isArray(data.features)?data.features:(data.data&&Array.isArray(data.data.features)?data.data.features:[]);
+    if(rows.length)break;
+   }
    streetPhotos=rows.map(function(f){
     var props=f.properties||{},assets=f.assets||{},chosen='';
     Object.keys(assets).some(function(k){
      var a=assets[k];if(a&&a.href&&(a.roles||[]).indexOf('visual')!==-1){chosen=a.href;return true;}return false;
     });
-    if(!chosen){
-     Object.keys(assets).some(function(k){
-      var a=assets[k];if(a&&a.href&&(a.roles||[]).indexOf('thumbnail')!==-1){chosen=a.href;return true;}return false;
-     });
-    }
+    if(!chosen)Object.keys(assets).some(function(k){
+     var a=assets[k];if(a&&a.href&&(a.roles||[]).indexOf('thumbnail')!==-1){chosen=a.href;return true;}return false;
+    });
     if(!chosen&&f.id)chosen='https://api.panoramax.xyz/api/pictures/'+encodeURIComponent(f.id)+'/sd.jpg';
-    var c=f.geometry&&f.geometry.coordinates||[];
-    return {image:chosen?new URL(chosen,'https://api.panoramax.xyz').href:'',lat:Number(c[1]),lng:Number(c[0]),date:props.datetime||props.datetimetz||'',id:f.id};
+    var co=f.geometry&&f.geometry.coordinates||[];
+    return {image:chosen?new URL(chosen,'https://api.panoramax.xyz').href:'',lat:Number(co[1]),lng:Number(co[0]),date:props.datetime||props.datetimetz||'',id:f.id};
    }).filter(function(x){return !!x.image;});
+   streetPhotos.sort(function(a,b){
+    var da=Number.isFinite(a.lat)&&Number.isFinite(a.lng)?Math.pow(a.lat-p.lat,2)+Math.pow(a.lng-p.lng,2):Infinity;
+    var db=Number.isFinite(b.lat)&&Number.isFinite(b.lng)?Math.pow(b.lat-p.lat,2)+Math.pow(b.lng-p.lng,2):Infinity;
+    return da-db;
+   });
    if(!streetPhotos.length){
-    wrap.textContent='Hier wurden keine Panoramax-Bilder gefunden.';
-    info.textContent='Im gewählten Kartenausschnitt sind keine öffentlichen Aufnahmen gelistet. Zoome etwas heraus oder wähle eine andere Straße.';
-    status('Keine Panoramax-Aufnahmen im Kartenausschnitt gefunden.');
+    wrap.textContent='Hier wurden keine öffentlichen Straßenbilder gefunden.';
+    info.textContent='Der weltweite Katalog wurde in mehreren Umkreisen durchsucht. Für diesen Ort sind derzeit möglicherweise keine Community-Aufnahmen vorhanden. Suche z. B. nach Kißlegg, Vilnius oder einem anderen Ort und versuche es dort erneut.';
+    status('Keine Panoramax-Aufnahmen in diesem Umkreis gefunden.');
     return;
    }
    streetIndex=0;showStreetPhoto(0);
-   status(streetPhotos.length+' Panoramax-Aufnahme(n) gefunden.');
+   status(streetPhotos.length+' Straßenbild(er) im globalen Panoramax-Katalog gefunden.');
   }catch(e){
-   wrap.textContent='Panoramax-Bilder konnten nicht geladen werden.';
-   info.textContent=(e.message||'Verbindung fehlgeschlagen')+' Bitte versuche es später erneut.';
+   wrap.textContent='Die weltweite Bildersuche ist gerade nicht erreichbar.';
+   info.textContent=(e.message||'Verbindung fehlgeschlagen')+' Bitte später erneut versuchen.';
    status('MAPORIA Street View: '+(e.message||'Laden fehlgeschlagen'));
   }
  }
