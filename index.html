@@ -95,39 +95,40 @@ button.alt{background:#edf3ff;color:#1858b5}
   makeStreetPanel();streetPanel.classList.add('open');
   var p=streetPoint||map.getCenter();streetPoint=p;
   var wrap=document.getElementById('streetPhotoWrap'),info=document.getElementById('streetInfo');
-  wrap.textContent='Suche Panoramax-Straßenbilder …';info.textContent='Durchsuche offene Straßenaufnahmen in der Umgebung …';
+  wrap.textContent='Suche Panoramax-Straßenbilder …';info.textContent='Suche offene Straßenaufnahmen rund um den ausgewählten Punkt …';
   streetPhotos=[];streetIndex=0;
   try{
-   var url='https://api.panoramax.xyz/api/search?place_position='+encodeURIComponent(p.lng+','+p.lat)+'&place_distance=1000&limit=60';
+   // Panoramax STAC search: bbox is ordered west,south,east,north.
+   var dLat=0.012,dLng=0.018;
+   var bbox=[p.lng-dLng,p.lat-dLat,p.lng+dLng,p.lat+dLat].join(',');
+   var url='https://api.panoramax.xyz/api/search?bbox='+encodeURIComponent(bbox)+'&limit=100';
    var response=await fetch(url,{headers:{'Accept':'application/geo+json, application/json'}});
-   if(!response.ok)throw new Error('Panoramax antwortet mit HTTP '+response.status+'.');
-   var data=await response.json();
-   var rows=Array.isArray(data.features)?data.features:(Array.isArray(data.items)?data.items:[]);
+   var bodyText=await response.text();
+   if(!response.ok)throw new Error('Panoramax HTTP '+response.status+': '+bodyText.slice(0,220));
+   var data=JSON.parse(bodyText);
+   var rows=Array.isArray(data.features)?data.features:[];
    streetPhotos=rows.map(function(f){
-    var props=f.properties||{},assets=f.assets||{},chosen=null;
-    var keys=Object.keys(assets);
-    for(var k=0;k<keys.length;k++){
-     var a=assets[keys[k]];
-     if(a&&a.href&&(a.roles||[]).some(function(role){return role==='visual';})){chosen=a.href;break;}
-    }
+    var props=f.properties||{},assets=f.assets||{},chosen='';
+    Object.keys(assets).some(function(k){
+     var a=assets[k];if(a&&a.href&&(a.roles||[]).indexOf('visual')!==-1){chosen=a.href;return true;}return false;
+    });
     if(!chosen){
-     for(var j=0;j<keys.length;j++){
-      var b=assets[keys[j]];
-      if(b&&b.href&&(b.roles||[]).some(function(role){return role==='thumbnail'||role==='data';})){chosen=b.href;break;}
-     }
+     Object.keys(assets).some(function(k){
+      var a=assets[k];if(a&&a.href&&(a.roles||[]).indexOf('thumbnail')!==-1){chosen=a.href;return true;}return false;
+     });
     }
     if(!chosen&&f.id)chosen='https://api.panoramax.xyz/api/pictures/'+encodeURIComponent(f.id)+'/sd.jpg';
-    var coords=f.geometry&&f.geometry.coordinates||[];
-    return {image:chosen?new URL(chosen,'https://api.panoramax.xyz').href:'',lat:Number(coords[1]),lng:Number(coords[0]),date:props.datetime||props.datetimetz||'',id:f.id};
+    var c=f.geometry&&f.geometry.coordinates||[];
+    return {image:chosen?new URL(chosen,'https://api.panoramax.xyz').href:'',lat:Number(c[1]),lng:Number(c[0]),date:props.datetime||props.datetimetz||'',id:f.id};
    }).filter(function(x){return !!x.image;});
    if(!streetPhotos.length){
     wrap.textContent='Hier wurden keine Panoramax-Bilder gefunden.';
-    info.textContent='Für diesen Punkt sind aktuell keine öffentlichen Aufnahmen verfügbar. Versuche eine andere Straße oder einen größeren Umkreis.';
-    status('Keine Panoramax-Aufnahmen an diesem Standort gefunden.');
+    info.textContent='Im gewählten Kartenausschnitt sind keine öffentlichen Aufnahmen gelistet. Zoome etwas heraus oder wähle eine andere Straße.';
+    status('Keine Panoramax-Aufnahmen im Kartenausschnitt gefunden.');
     return;
    }
    streetIndex=0;showStreetPhoto(0);
-   status(streetPhotos.length+' Panoramax-Aufnahme(n) gefunden. MAPORIA Street View ist geöffnet.');
+   status(streetPhotos.length+' Panoramax-Aufnahme(n) gefunden.');
   }catch(e){
    wrap.textContent='Panoramax-Bilder konnten nicht geladen werden.';
    info.textContent=(e.message||'Verbindung fehlgeschlagen')+' Bitte versuche es später erneut.';
