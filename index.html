@@ -67,7 +67,7 @@ button.alt{background:#edf3ff;color:#1858b5}
  function makeStreetPanel(){
   if(streetPanel)return;
   streetPanel=document.createElement('section');streetPanel.id='streetPanel';
-  streetPanel.innerHTML='<div class="streetTop"><strong>🚶 MAPORIA Street View</strong><button class="streetClose" id="streetClose">Schließen</button></div><div class="streetBody"><div class="streetPhotoWrap" id="streetPhotoWrap"><div id="streetPlaceholder">Wähle einen Punkt auf der Karte und lade Straßenbilder.</div></div><div><div class="streetInfo" id="streetInfo">Eigener MAPORIA-Bildbetrachter mit frei verfügbaren Community-Straßenaufnahmen. Nicht überall sind Bilder vorhanden.</div><div class="streetActions"><button class="streetNav" id="streetPrev">← Zurück</button><button class="streetNav" id="streetNext">Weiter →</button><button class="streetClose" id="streetReload">Bilder suchen</button></div></div></div>';
+  streetPanel.innerHTML='<div class="streetTop"><strong>🚶 MAPORIA Street View</strong><button class="streetClose" id="streetClose">Schließen</button></div><div class="streetBody"><div class="streetPhotoWrap" id="streetPhotoWrap"><div id="streetPlaceholder">Wähle einen Punkt auf der Karte und lade Straßenbilder.</div></div><div><div class="streetInfo" id="streetInfo">Eigener MAPORIA-Bildbetrachter mit offenen Panoramax-Straßenaufnahmen. Nicht überall sind Bilder vorhanden.</div><div class="streetActions"><button class="streetNav" id="streetPrev">← Zurück</button><button class="streetNav" id="streetNext">Weiter →</button><button class="streetClose" id="streetReload">Bilder suchen</button></div></div></div>';
   map.getContainer().appendChild(streetPanel);
   document.getElementById('streetClose').onclick=function(){streetPanel.classList.remove('open');};
   document.getElementById('streetPrev').onclick=function(){showStreetPhoto(streetIndex-1);};
@@ -77,55 +77,60 @@ button.alt{background:#edf3ff;color:#1858b5}
  function showStreetPhoto(i){
   if(!streetPhotos.length)return;
   streetIndex=(i+streetPhotos.length)%streetPhotos.length;
-  var p=streetPhotos[streetIndex],url=p.image||p.fileUrl||p.fileurl||p.url||p.imageUrl||p.image_url||'';
-  if(url&&!/^https?:\/\//i.test(url))url='https://api.kartaview.org/'+url.replace(/^\//,'');
+  var p=streetPhotos[streetIndex],url=p.image||'';
   var wrap=document.getElementById('streetPhotoWrap'),info=document.getElementById('streetInfo');
   wrap.innerHTML='';
-  if(url){var img=document.createElement('img');img.className='streetPhoto';img.alt='Straßenaufnahme aus MAPORIA Street View';img.src=url;img.onerror=function(){wrap.textContent='Dieses Bild kann gerade nicht geladen werden.';};wrap.appendChild(img);}
-  else wrap.textContent='Für diesen Eintrag wurde keine Bildadresse geliefert.';
-  var heading=p.heading!=null?' · Richtung '+Math.round(Number(p.heading))+'°':'';
-  var date=p.dateAdded||p.date_added||p.capturedAt||p.timestamp||'';
-  info.textContent='Aufnahme '+(streetIndex+1)+' von '+streetPhotos.length+heading+(date?' · '+date:'')+' · Community-Aufnahme';
-  if(p.lat&&p.lng){var ll=[Number(p.lat),Number(p.lng)];if(streetMarker)map.removeLayer(streetMarker);streetMarker=L.circleMarker(ll,{radius:7,color:'#fff',weight:2,fillColor:'#1769e8',fillOpacity:1}).addTo(map);}
+  if(url){
+   var img=document.createElement('img');img.className='streetPhoto';img.alt='Straßenaufnahme aus MAPORIA Street View';img.src=url;
+   img.onerror=function(){wrap.textContent='Dieses Panoramax-Bild kann gerade nicht geladen werden.';};
+   wrap.appendChild(img);
+  }else wrap.textContent='Für dieses Bild ist keine Bilddatei verfügbar.';
+  info.textContent='Aufnahme '+(streetIndex+1)+' von '+streetPhotos.length+(p.date?' · '+p.date:'')+' · Panoramax / Community';
+  if(Number.isFinite(p.lat)&&Number.isFinite(p.lng)){
+   var ll=[p.lat,p.lng];if(streetMarker)map.removeLayer(streetMarker);
+   streetMarker=L.circleMarker(ll,{radius:7,color:'#fff',weight:2,fillColor:'#1769e8',fillOpacity:1}).addTo(map);
+  }
  }
  async function loadStreetPhotos(){
   makeStreetPanel();streetPanel.classList.add('open');
   var p=streetPoint||map.getCenter();streetPoint=p;
   var wrap=document.getElementById('streetPhotoWrap'),info=document.getElementById('streetInfo');
-  wrap.textContent='Suche Straßenaufnahmen …';info.textContent='Suche öffentliche Community-Aufnahmen in der Nähe …';
+  wrap.textContent='Suche Panoramax-Straßenbilder …';info.textContent='Durchsuche offene Straßenaufnahmen in der Umgebung …';
   streetPhotos=[];streetIndex=0;
   try{
-   // Die öffentliche, anonyme KartaView-Suche läuft über die ältere 1.0-POST-API.
-   // Die 2.0-GET-Route kann trotz HTTP 200 eine Authentifizierungsantwort liefern.
-   var form=new URLSearchParams();
-   form.set('lat',String(p.lat));form.set('lng',String(p.lng));
-   form.set('radius','500');form.set('page','1');form.set('ipp','100');
-   var response=await fetch('https://api.openstreetcam.org/1.0/list/nearby-photos/',{
-    method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8','Accept':'application/json'},body:form.toString()
-   });
-   if(!response.ok)throw new Error('Bildersuche antwortet mit HTTP '+response.status+'.');
+   var url='https://api.panoramax.xyz/api/search?place_position='+encodeURIComponent(p.lng+','+p.lat)+'&place_distance=1000&limit=60';
+   var response=await fetch(url,{headers:{'Accept':'application/geo+json, application/json'}});
+   if(!response.ok)throw new Error('Panoramax antwortet mit HTTP '+response.status+'.');
    var data=await response.json();
-   if(data.status&&data.status.apiCode&&Number(data.status.apiCode)!==600)throw new Error(data.status.apiMessage||'Der Bilderservice hat die Anfrage abgelehnt.');
-   var rows=(data.result&&data.result.data)||data.photos||(data.result&&data.result.photos)||data.data||[];
-   if(!Array.isArray(rows)&&rows&&typeof rows==='object')rows=Object.keys(rows).map(function(k){return rows[k];});
-   if(!Array.isArray(rows))rows=[];
-   streetPhotos=rows.map(function(x){
-    var raw=x.fileurl||x.fileUrl||x.photo_url||x.photoUrl||x.image_url||x.imageUrl||x.url||'';
-    var url=raw;
-    if(url&&!/^https?:\/\//i.test(url))url='https://api.openstreetcam.org/'+String(url).replace(/^\//,'');
-    return {image:url,lat:Number(x.lat||x.latitude),lng:Number(x.lng||x.lon||x.longitude),heading:x.heading,date:x.dateAdded||x.date_added||x.date||x.captured_at||'',sequence:x.sequence_id||x.sequenceId||''};
+   var rows=Array.isArray(data.features)?data.features:(Array.isArray(data.items)?data.items:[]);
+   streetPhotos=rows.map(function(f){
+    var props=f.properties||{},assets=f.assets||{},chosen=null;
+    var keys=Object.keys(assets);
+    for(var k=0;k<keys.length;k++){
+     var a=assets[keys[k]];
+     if(a&&a.href&&(a.roles||[]).some(function(role){return role==='visual';})){chosen=a.href;break;}
+    }
+    if(!chosen){
+     for(var j=0;j<keys.length;j++){
+      var b=assets[keys[j]];
+      if(b&&b.href&&(b.roles||[]).some(function(role){return role==='thumbnail'||role==='data';})){chosen=b.href;break;}
+     }
+    }
+    if(!chosen&&f.id)chosen='https://api.panoramax.xyz/api/pictures/'+encodeURIComponent(f.id)+'/sd.jpg';
+    var coords=f.geometry&&f.geometry.coordinates||[];
+    return {image:chosen?new URL(chosen,'https://api.panoramax.xyz').href:'',lat:Number(coords[1]),lng:Number(coords[0]),date:props.datetime||props.datetimetz||'',id:f.id};
    }).filter(function(x){return !!x.image;});
    if(!streetPhotos.length){
-    wrap.textContent='Hier wurden keine Straßenbilder gefunden.';
-    info.textContent='Die öffentliche Bildersuche hat für diesen Punkt keine Aufnahmen geliefert. Versuche einen größeren Ort oder suche an einer anderen Straße.';
-    status('Keine Community-Straßenbilder für diesen Standort gefunden.');
+    wrap.textContent='Hier wurden keine Panoramax-Bilder gefunden.';
+    info.textContent='Für diesen Punkt sind aktuell keine öffentlichen Aufnahmen verfügbar. Versuche eine andere Straße oder einen größeren Umkreis.';
+    status('Keine Panoramax-Aufnahmen an diesem Standort gefunden.');
     return;
    }
    streetIndex=0;showStreetPhoto(0);
-   status(streetPhotos.length+' Straßenaufnahme(n) in der Nähe gefunden. MAPORIA Street View ist geöffnet.');
+   status(streetPhotos.length+' Panoramax-Aufnahme(n) gefunden. MAPORIA Street View ist geöffnet.');
   }catch(e){
-   wrap.textContent='Straßenbilder konnten nicht geladen werden.';
-   info.textContent=(e.message||'Verbindung fehlgeschlagen')+' Prüfe die Internetverbindung oder versuche es später erneut.';
+   wrap.textContent='Panoramax-Bilder konnten nicht geladen werden.';
+   info.textContent=(e.message||'Verbindung fehlgeschlagen')+' Bitte versuche es später erneut.';
    status('MAPORIA Street View: '+(e.message||'Laden fehlgeschlagen'));
   }
  }
