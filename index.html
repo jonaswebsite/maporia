@@ -68,10 +68,23 @@ button.alt{background:#edf3ff;color:#1858b5}
   navigator.geolocation.getCurrentPosition(function(p){var ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,14);L.marker(ll).addTo(map).bindPopup('Dein Standort').openPopup();},function(){status('Standort nicht verfügbar. Bitte Browser-Berechtigung prüfen.');});
  };
  async function geocode(q){
-  var res=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q),{headers:{'Accept-Language':'de'}});
-  if(!res.ok)throw new Error('Ortssuche gerade nicht erreichbar.');
-  var data=await res.json();if(!data.length)throw new Error('Ort nicht gefunden: '+q);
-  return {lat:Number(data[0].lat),lon:Number(data[0].lon),name:data[0].display_name};
+  var photonError=null;
+  try{
+   var pr=await fetch('https://photon.komoot.io/api/?limit=1&lang=de&q='+encodeURIComponent(q));
+   if(pr.ok){
+    var pd=await pr.json();
+    if(pd.features&&pd.features.length){
+     var ft=pd.features[0],pc=ft.geometry.coordinates,pp=ft.properties||{};
+     return {lat:Number(pc[1]),lon:Number(pc[0]),name:[pp.name,pp.street,pp.city,pp.country].filter(Boolean).join(', ')||q};
+    }
+   }
+  }catch(e){photonError=e;}
+  try{
+   var nr=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q),{headers:{'Accept-Language':'de'}});
+   if(!nr.ok)throw new Error('Ortssuche nicht erreichbar (HTTP '+nr.status+').');
+   var nd=await nr.json();if(!nd.length)throw new Error('Ort nicht gefunden: '+q);
+   return {lat:Number(nd[0].lat),lon:Number(nd[0].lon),name:nd[0].display_name};
+  }catch(ne){throw new Error('Ort „'+q+'“ konnte nicht gefunden werden. Bitte Ortsnamen genauer eingeben.');}
  }
  async function search(){
   var q=document.getElementById('search').value.trim();if(!q)return;
@@ -107,9 +120,19 @@ button.alt{background:#edf3ff;color:#1858b5}
    var a=points[0],b=points[1],coords=[],distance=0,duration=0;
    status('Route wird berechnet …');
    if(mode==='auto'){
-    var url='https://router.project-osrm.org/route/v1/driving/'+a.lon+','+a.lat+';'+b.lon+','+b.lat+'?overview=full&geometries=geojson';
-    var response=await fetch(url);if(!response.ok)throw new Error('Der Routenservice ist gerade nicht erreichbar.');
-    var data=await response.json();if(data.code!=='Ok'||!data.routes.length)throw new Error('Keine Autoroute gefunden.');
+    var pair=a.lon+','+a.lat+';'+b.lon+','+b.lat;
+    var urls=['https://router.project-osrm.org/route/v1/driving/'+pair+'?overview=full&geometries=geojson','https://routing.openstreetmap.de/routed-car/route/v1/driving/'+pair+'?overview=full&geometries=geojson'];
+    var data=null,lastError=null;
+    for(var ri=0;ri<urls.length;ri++){
+     try{
+      var response=await fetch(urls[ri]);
+      if(!response.ok)throw new Error('HTTP '+response.status);
+      var candidate=await response.json();
+      if(candidate.code==='Ok'&&candidate.routes&&candidate.routes.length){data=candidate;break;}
+      throw new Error(candidate.message||candidate.code||'Keine Route gefunden');
+     }catch(re){lastError=re;}
+    }
+    if(!data)throw new Error('Der Autorouten-Service ist momentan nicht erreichbar. Bitte in kurzer Zeit erneut versuchen.');
     var r=data.routes[0];coords=r.geometry.coordinates.map(function(c){return [c[1],c[0]];});distance=r.distance;duration=r.duration;
    }else{
     var costing=mode==='bicycle'?'bicycle':'pedestrian';
