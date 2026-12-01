@@ -33,6 +33,7 @@ button.alt{background:#edf3ff;color:#1858b5}
 <button id="searchBtn">Suchen</button>
 <button class="alt" id="locBtn">◎ Standort</button>
 <button class="alt" id="worldBtn">🌍 Welt</button>
+<button class="alt" id="streetBtn">🚶 Street View</button>
 </div>
 </header>
 <div class="routebar">
@@ -60,7 +61,19 @@ button.alt{background:#edf3ff;color:#1858b5}
  var satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
  streets.addTo(map);
  L.control.layers({'Straßenkarte':streets,'Satellit':satellite},null,{collapsed:false}).addTo(map);
- var routeLayer=null,routeMarkers=[];
+ var routeLayer=null,routeMarkers=[],streetPoint=null,streetMarker=null;
+ map.on('click',function(e){
+  streetPoint=e.latlng;
+  if(streetMarker){map.removeLayer(streetMarker);}
+  streetMarker=L.circleMarker(streetPoint,{radius:7,color:'#fff',weight:2,fillColor:'#1769e8',fillOpacity:1}).addTo(map).bindPopup('Street-View-Standort ausgewählt').openPopup();
+  status('Standort für Street View ausgewählt. Jetzt oben auf „Street View“ klicken.');
+ });
+ document.getElementById('streetBtn').onclick=function(){
+  var p=streetPoint||map.getCenter();
+  var url='https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+p.lat+','+p.lng;
+  window.open(url,'_blank','noopener');
+  status('Google Street View wird in einem neuen Tab geöffnet. Ob dort 360°-Bilder verfügbar sind, hängt von Google-Aufnahmen an diesem Ort ab.');
+ };
  map.whenReady(function(){setTimeout(function(){map.invalidateSize();},150);});
  document.getElementById('worldBtn').onclick=function(){map.setView([20,0],2);};
  document.getElementById('locBtn').onclick=function(){
