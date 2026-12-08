@@ -61,7 +61,7 @@ button.alt{background:#edf3ff;color:#1858b5}
  window.L={
  map:function(id){const base=new ol.layer.Tile({source:new ol.source.OSM()});olMap=new ol.Map({target:id,layers:[base,vectorLayer],view:new ol.View({center:proj.fromLonLat([9.2,48.7]),zoom:6})});popupEl=document.createElement('div');popupEl.style.cssText='background:white;padding:8px;border-radius:8px;box-shadow:0 2px 8px #0004';popupOverlay=new ol.Overlay({element:popupEl,positioning:'bottom-center',offset:[0,-10]});olMap.addOverlay(popupOverlay);return {setView(ll,z){olMap.getView().animate({center:proj.fromLonLat([ll[1],ll[0]]),zoom:z,duration:250});return this;},getCenter(){const c=proj.toLonLat(olMap.getView().getCenter());return {lat:c[1],lng:c[0]};},fitBounds(ext,opts){olMap.getView().fit(ext,{padding:opts&&opts.padding||[30,30],duration:250});},getContainer(){return olMap.getTargetElement();},whenReady(fn){olMap.once('rendercomplete',fn);},invalidateSize(){olMap.updateSize();},removeLayer(w){if(w&&w.feature)vectorSource.removeFeature(w.feature);},on(ev,fn){if(ev==='click')olMap.on('singleclick',e=>{const c=proj.toLonLat(e.coordinate);fn({latlng:{lat:c[1],lng:c[0]}});});}};},
  tileLayer:function(url){const layer=new ol.layer.Tile({source:url.includes('openstreetmap')?new ol.source.OSM():new ol.source.XYZ({url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'})});return {addTo(){olMap.addLayer(layer);return this;},_layer:layer};},
- control:{layers:function(base){return {addTo(){const sel=document.createElement('select');sel.style.cssText='position:absolute;right:10px;top:10px;z-index:1000;padding:8px;background:white;border-radius:8px';Object.keys(base).forEach(n=>{const o=document.createElement('option');o.textContent=n;sel.appendChild(o);});sel.onchange=()=>Object.keys(base).forEach(n=>base[n]._layer.setVisible(n===sel.value));olMap.getTargetElement().appendChild(sel);return this;}};}},
+ control:{layers:function(base){return {addTo(){const sel=document.createElement('select');sel.setAttribute('aria-label','Kartenebene');sel.style.cssText='position:absolute;right:10px;top:10px;z-index:1000;padding:8px;background:white;border-radius:8px';Object.keys(base).forEach(n=>{const o=document.createElement('option');o.textContent=n;sel.appendChild(o);if(!olMap.getLayers().getArray().includes(base[n]._layer))olMap.addLayer(base[n]._layer);base[n]._layer.setVisible(n==='Straßenkarte');});sel.onchange=()=>Object.keys(base).forEach(n=>base[n]._layer.setVisible(n===sel.value));olMap.getTargetElement().appendChild(sel);return this;}};}},
  marker:function(ll){return make('marker',ll,{});},circleMarker:function(ll,o){return make('circle',ll,o||{});},polyline:function(coords,o){return make('line',coords,o||{});}
  };
 })();
@@ -182,18 +182,16 @@ button.alt{background:#edf3ff;color:#1858b5}
  async function geocode(q){
   var norm=function(s){return String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();};
   var wanted=norm(q);
+  // Photon ist die schnelle erste Suche; begrenze die Wartezeit, damit Nominatim rasch übernehmen kann.
   try{
-   var pr=await fetch('https://photon.komoot.io/api/?limit=10&lang=de&q='+encodeURIComponent(q));
+   var ctl=new AbortController(),timer=setTimeout(function(){ctl.abort();},3500);
+   var pr=await fetch('https://photon.komoot.io/api/?limit=5&lang=de&q='+encodeURIComponent(q),{signal:ctl.signal});
+   clearTimeout(timer);
    if(pr.ok){
     var pd=await pr.json(),features=pd.features||[];
     if(features.length){
-     // Prefer a result whose place name matches the query, rather than blindly taking result #1.
      features.sort(function(a,b){
-      function score(f){
-       var p=f.properties||{},name=norm(p.name),city=norm(p.city),country=norm(p.country);
-       var text=name+' '+city;
-       return (name===wanted?100:0)+(city===wanted?90:0)+(name.indexOf(wanted)===0?50:0)+(text.indexOf(wanted)>=0?25:0)+(country==='germany'?5:0);
-      }
+      function score(f){var p=f.properties||{},name=norm(p.name),city=norm(p.city),text=name+' '+city;return (name===wanted?100:0)+(city===wanted?90:0)+(name.indexOf(wanted)===0?50:0)+(text.indexOf(wanted)>=0?25:0)+(norm(p.country)==='germany'?5:0);}
       return score(b)-score(a);
      });
      var ft=features[0],pc=ft.geometry.coordinates,pp=ft.properties||{};
@@ -202,13 +200,12 @@ button.alt{background:#edf3ff;color:#1858b5}
    }
   }catch(e){}
   try{
-   var nr=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q='+encodeURIComponent(q),{headers:{'Accept-Language':'de'}});
-   if(!nr.ok)throw new Error('Ortssuche nicht erreichbar (HTTP '+nr.status+').');
-   var nd=await nr.json();if(!nd.length)throw new Error('Ort nicht gefunden: '+q);
-   nd.sort(function(a,b){
-    function score(x){var ad=x.address||{},n=norm(x.name||''),display=norm(x.display_name||'');return (n===wanted?100:0)+(display.indexOf(wanted)>=0?30:0)+(norm(ad.country)==='germany'?5:0);}
-    return score(b)-score(a);
-   });
+   var ctl2=new AbortController(),timer2=setTimeout(function(){ctl2.abort();},5000);
+   var nr=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&addressdetails=1&q='+encodeURIComponent(q),{signal:ctl2.signal,headers:{'Accept-Language':'de'}});
+   clearTimeout(timer2);
+   if(!nr.ok)throw new Error('HTTP '+nr.status);
+   var nd=await nr.json();if(!nd.length)throw new Error('not found');
+   nd.sort(function(a,b){function score(x){var ad=x.address||{},n=norm(x.name||''),display=norm(x.display_name||'');return (n===wanted?100:0)+(display.indexOf(wanted)>=0?30:0)+(norm(ad.country)==='germany'?5:0);}return score(b)-score(a);});
    return {lat:Number(nd[0].lat),lon:Number(nd[0].lon),name:nd[0].display_name};
   }catch(ne){throw new Error('Ort „'+q+'“ konnte nicht gefunden werden. Bitte Ortsnamen genauer eingeben.');}
  }
