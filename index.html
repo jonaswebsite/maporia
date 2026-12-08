@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1264e8">
 <title>MAPORIA – Weltkarte & Routen</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css"><style>.ol-control button{background:#1769e8!important}.ol-attribution{font-size:10px}</style>
 <style>
 *{box-sizing:border-box}html,body{height:100%;margin:0;font-family:Arial,sans-serif;color:#17243a}
 .app{height:100%;display:flex;flex-direction:column}
@@ -52,8 +52,20 @@ button.alt{background:#edf3ff;color:#1858b5}
 <div id="map" aria-label="Interaktive Karte"></div>
 <div id="message">Straßenkarte aktiv · Ebenen-Symbol oben rechts: Straßenkarte oder Satellit. Für Routen Start und Ziel eingeben.</div>
 </div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
 <script>
+(function(){
+ const proj=ol.proj, vectorSource=new ol.source.Vector(), vectorLayer=new ol.layer.Vector({source:vectorSource});
+ let olMap,popupOverlay,popupEl;
+ function make(type,coords,opts){const geom=type==='line'?new ol.geom.LineString(coords.map(c=>proj.fromLonLat(c.slice().reverse()))):new ol.geom.Point(proj.fromLonLat([coords[1],coords[0]]));const f=new ol.Feature({geometry:geom});const st=new ol.style.Style({image:new ol.style.Circle({radius:opts.radius||7,fill:new ol.style.Fill({color:opts.fillColor||'#1769e8'}),stroke:new ol.style.Stroke({color:opts.color||'#fff',width:opts.weight||2})}),stroke:new ol.style.Stroke({color:opts.color||'#1769e8',width:opts.weight||5}),fill:new ol.style.Fill({color:opts.fillColor||'rgba(23,105,232,.2)'})});f.setStyle(st);const w={feature:f,addTo(){vectorSource.addFeature(f);return w;},bindPopup(t){f.set('popupText',t);return w;},openPopup(){popupEl.textContent=f.get('popupText')||'';popupOverlay.setPosition(f.getGeometry().getCoordinates());return w;},getBounds(){return f.getGeometry().getExtent();}};return w;}
+ window.L={
+ map:function(id){const base=new ol.layer.Tile({source:new ol.source.OSM()});olMap=new ol.Map({target:id,layers:[base,vectorLayer],view:new ol.View({center:proj.fromLonLat([9.2,48.7]),zoom:6})});popupEl=document.createElement('div');popupEl.style.cssText='background:white;padding:8px;border-radius:8px;box-shadow:0 2px 8px #0004';popupOverlay=new ol.Overlay({element:popupEl,positioning:'bottom-center',offset:[0,-10]});olMap.addOverlay(popupOverlay);return {setView(ll,z){olMap.getView().animate({center:proj.fromLonLat([ll[1],ll[0]]),zoom:z,duration:250});return this;},getCenter(){const c=proj.toLonLat(olMap.getView().getCenter());return {lat:c[1],lng:c[0]};},fitBounds(ext,opts){olMap.getView().fit(ext,{padding:opts&&opts.padding||[30,30],duration:250});},getContainer(){return olMap.getTargetElement();},whenReady(fn){olMap.once('rendercomplete',fn);},invalidateSize(){olMap.updateSize();},removeLayer(w){if(w&&w.feature)vectorSource.removeFeature(w.feature);},on(ev,fn){if(ev==='click')olMap.on('singleclick',e=>{const c=proj.toLonLat(e.coordinate);fn({latlng:{lat:c[1],lng:c[0]}});});}};},
+ tileLayer:function(url){const layer=new ol.layer.Tile({source:url.includes('openstreetmap')?new ol.source.OSM():new ol.source.XYZ({url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'})});return {addTo(){olMap.addLayer(layer);return this;},_layer:layer};},
+ control:{layers:function(base){return {addTo(){const sel=document.createElement('select');sel.style.cssText='position:absolute;right:10px;top:10px;z-index:1000;padding:8px;background:white;border-radius:8px';Object.keys(base).forEach(n=>{const o=document.createElement('option');o.textContent=n;sel.appendChild(o);});sel.onchange=()=>Object.keys(base).forEach(n=>base[n]._layer.setVisible(n===sel.value));olMap.getTargetElement().appendChild(sel);return this;}};}},
+ marker:function(ll){return make('marker',ll,{});},circleMarker:function(ll,o){return make('circle',ll,o||{});},polyline:function(coords,o){return make('line',coords,o||{});}
+ };
+})();
+</script><script>
 (function(){
  var message=document.getElementById('message');
  function status(t){message.textContent=t;}
